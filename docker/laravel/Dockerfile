@@ -1,12 +1,15 @@
-FROM php:8.3-cli-bookworm
+FROM php:8.3-cli-alpine
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git \
-    unzip \
+RUN apk add --no-cache \
     libpq-dev \
     libzip-dev \
-    && docker-php-ext-install pdo_pgsql pgsql zip bcmath pcntl \
-    && rm -rf /var/lib/apt/lists/*
+    unzip \
+    git \
+    bash \
+    && docker-php-ext-install pdo_pgsql pgsql zip bcmath pcntl
+
+RUN printf "upload_max_filesize=256M\npost_max_size=256M\nmemory_limit=256M\n" \
+    > /usr/local/etc/php/conf.d/uploads.ini
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

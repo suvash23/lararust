@@ -1,8 +1,10 @@
 mod config;
 mod error;
+mod parser;
 mod routes;
 
 use axum::{
+    extract::DefaultBodyLimit,
     routing::{get, post},
     Router,
 };
@@ -12,6 +14,8 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::config::Config;
+
+const MAX_LOG_UPLOAD_BYTES: usize = 256 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -49,6 +53,12 @@ async fn main() {
         .route("/api/v1/compute/hash", post(routes::compute::hash_payload))
         .route("/api/v1/compute/stats", post(routes::compute::compute_stats))
         .route("/api/v1/compute/logs", get(routes::compute::list_logs))
+        .route(
+            "/api/v1/logs/analyze",
+            post(routes::logs::analyze_upload)
+                .layer(DefaultBodyLimit::max(MAX_LOG_UPLOAD_BYTES)),
+        )
+        .route("/api/v1/logs/sample", post(routes::logs::analyze_sample))
         .layer(TraceLayer::new_for_http())
         .layer(CorsLayer::permissive())
         .with_state(state);
