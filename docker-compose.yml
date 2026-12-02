@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lararust-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lararust
+      POSTGRES_USER: lararust
+      POSTGRES_PASSWORD: lararust_secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lararust -d lararust"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rust-service:
+    build:
+      context: ./rust-service
+      dockerfile: ../docker/rust/Dockerfile
+    container_name: lararust-rust
+    restart: unless-stopped
+    environment:
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8081
+      DATABASE_URL: postgres://lararust:lararust_secret@postgres:5432/lararust
+      RUST_LOG: lararust_service=debug,tower_http=info
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  laravel:
+    build:
+      context: ./laravel
+      dockerfile: ../docker/laravel/Dockerfile
+    container_name: lararust-laravel
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./laravel:/var/www/html
+    ports:
+      - "8080:8080"
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:8080
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: lararust
+      DB_USERNAME: lararust
+      DB_PASSWORD: lararust_secret
+      RUST_SERVICE_URL: http://rust-service:8081
+      RUST_SERVICE_TIMEOUT: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rust-service:
+        condition: service_started
+    command: >
+      sh -c "
+        if [ ! -d vendor ]; then composer install --no-interaction; fi &&
+        php artisan migrate --force &&
+        php artisan serve --host=0.0.0.0 --port=8080
+      "
+
+volumes:
+  pgdata:

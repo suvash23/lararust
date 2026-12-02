@@ -1,0 +1,7 @@
+.env
+rust-service/target/
+rust-service/.env
+laravel/vendor/
+laravel/node_modules/
+laravel/.env
+laravel/database/database.sqlite
